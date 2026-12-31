@@ -1,9 +1,9 @@
-import { useState } from "react";
+
+import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
   Ticket,
   Users,
-  UserRound,
   Settings,
   ChartNoAxesCombined,
   Inbox,
@@ -20,6 +20,7 @@ import {
 import ManagerDashboard from "./pages/ManagerDashboard";
 import AllTickets from "./pages/AllTickets";
 import SubmitTicket from "./pages/SubmitTicket";
+import { getTickets } from "./services/api";
 
 import "./App.css";
 
@@ -47,29 +48,75 @@ function App() {
   const [role, setRole] = useState("Manager");
   const [activePage, setActivePage] = useState("Overview");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [searchResults, setSearchResults] = useState([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState("");
+
+  useEffect(() => {
+    const term = search.trim();
+
+    if (!term) {
+      setSearchResults([]);
+      setSearchError("");
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      setSearchLoading(true);
+      setSearchError("");
+
+      try {
+        const data = await getTickets({ limit: 200 });
+        const tickets = data.tickets || [];
+
+        const matches = tickets.filter((ticket) =>
+          [
+            ticket.ticket_number,
+            ticket.subject,
+            ticket.customer_name,
+            ticket.customer_email,
+          ].some((value) =>
+            String(value || "").toLowerCase().includes(term.toLowerCase())
+          )
+        );
+
+        setSearchResults(matches);
+      } catch {
+        setSearchError("Unable to search tickets.");
+        setSearchResults([]);
+      } finally {
+        setSearchLoading(false);
+      }
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [search]);
 
   const handleRoleChange = (event) => {
     const nextRole = event.target.value;
     setRole(nextRole);
     setActivePage(navigation[nextRole][0].label);
+    setSearch("");
+  };
+
+  const openSearchResult = () => {
+    setRole("Manager");
+    setActivePage("All Tickets");
+    setSearch("");
+    setSearchResults([]);
   };
 
   return (
     <div className="app-layout">
-
       <aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
         <div className="brand">
-          <div className="brand-icon">
-            <Headset size={23} />
-          </div>
+          <div className="brand-icon"><Headset size={23} /></div>
           <div>
             <h2>TicketRouter</h2>
             <span>INTELLIGENT SUPPORT</span>
           </div>
-          <button
-            className="mobile-close"
-            onClick={() => setSidebarOpen(false)}
-          >
+          <button className="mobile-close" onClick={() => setSidebarOpen(false)}>
             <X size={20} />
           </button>
         </div>
@@ -78,11 +125,7 @@ function App() {
 
         <div className="role-selector">
           <label htmlFor="role-select">Current workspace</label>
-          <select
-            id="role-select"
-            value={role}
-            onChange={handleRoleChange}
-          >
+          <select id="role-select" value={role} onChange={handleRoleChange}>
             <option>Manager</option>
             <option>Agent</option>
             <option>Customer</option>
@@ -98,12 +141,11 @@ function App() {
             return (
               <button
                 key={item.label}
-                className={`nav-item ${
-                  activePage === item.label ? "active" : ""
-                }`}
+                className={`nav-item ${activePage === item.label ? "active" : ""}`}
                 onClick={() => {
                   setActivePage(item.label);
                   setSidebarOpen(false);
+                  setSearch("");
                 }}
               >
                 <Icon size={19} />
@@ -115,9 +157,7 @@ function App() {
 
         <div className="sidebar-bottom">
           <div className="ai-status">
-            <div className="ai-status-icon">
-              <Sparkles size={18} />
-            </div>
+            <div className="ai-status-icon"><Sparkles size={18} /></div>
             <div>
               <strong>AI Engine Active</strong>
               <span>Model serving enabled</span>
@@ -137,22 +177,15 @@ function App() {
       </aside>
 
       {sidebarOpen && (
-        <div
-          className="sidebar-overlay"
-          onClick={() => setSidebarOpen(false)}
-        />
+        <div className="sidebar-overlay" onClick={() => setSidebarOpen(false)} />
       )}
 
       <main className="main-area">
         <header className="topbar">
           <div className="topbar-left">
-            <button
-              className="mobile-menu"
-              onClick={() => setSidebarOpen(true)}
-            >
+            <button className="mobile-menu" onClick={() => setSidebarOpen(true)}>
               <Menu size={22} />
             </button>
-
             <div>
               <span className="breadcrumb">Workspace / {role}</span>
               <h1>{activePage}</h1>
@@ -160,17 +193,66 @@ function App() {
           </div>
 
           <div className="topbar-actions">
-            <div className="search-box">
+            <div className="search-box" style={{ position: "relative" }}>
               <Search size={17} />
-              <input placeholder="Search tickets..." />
+              <input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search tickets..."
+              />
               <kbd>⌘ K</kbd>
+
+              {search.trim() && (
+                <div
+                  style={{
+                    position: "absolute",
+                    top: "100%",
+                    left: 0,
+                    right: 0,
+                    zIndex: 100,
+                    background: "white",
+                    border: "1px solid #ddd",
+                    borderRadius: "8px",
+                    maxHeight: "260px",
+                    overflowY: "auto",
+                    boxShadow: "0 4px 12px rgba(0,0,0,0.12)",
+                  }}
+                >
+                  {searchLoading ? (
+                    <p style={{ padding: "12px" }}>Searching...</p>
+                  ) : searchError ? (
+                    <p style={{ padding: "12px" }}>{searchError}</p>
+                  ) : searchResults.length ? (
+                    searchResults.map((ticket) => (
+                      <button
+                        key={ticket.id}
+                        onClick={openSearchResult}
+                        style={{
+                          display: "block",
+                          width: "100%",
+                          padding: "12px",
+                          textAlign: "left",
+                          border: 0,
+                          background: "white",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <strong>{ticket.ticket_number}</strong>
+                        <div>{ticket.subject}</div>
+                        <small>{ticket.customer_name}</small>
+                      </button>
+                    ))
+                  ) : (
+                    <p style={{ padding: "12px" }}>No matching tickets found.</p>
+                  )}
+                </div>
+              )}
             </div>
 
             <button className="notification-button">
               <Bell size={19} />
               <span />
             </button>
-
             <div className="topbar-avatar">SR</div>
           </div>
         </header>
@@ -188,24 +270,30 @@ function App() {
 
             <div className="date-display">
               <span>Today</span>
-              <strong>{new Date().toLocaleDateString("en-IN", {
-                day: "numeric",
-                month: "short",
-                year: "numeric",
-              })}</strong>
+              <strong>
+                {new Date().toLocaleDateString("en-IN", {
+                  day: "numeric",
+                  month: "short",
+                  year: "numeric",
+                })}
+              </strong>
             </div>
           </div>
 
           {role === "Manager" && activePage === "Overview" ? (
             <ManagerDashboard />
-          ) : activePage === "All Tickets" && (role === "Manager" || role === "Agent") ? (
+          ) : activePage === "All Tickets" &&
+            (role === "Manager" || role === "Agent") ? (
             <AllTickets />
           ) : role === "Customer" && activePage === "Submit Ticket" ? (
             <SubmitTicket />
           ) : (
             <div className="placeholder-panel">
               <h3>{activePage}</h3>
-              <p>This workspace section will be implemented in the next development phase.</p>
+              <p>
+                This workspace section will be implemented in the next
+                development phase.
+              </p>
             </div>
           )}
         </section>
@@ -215,3 +303,8 @@ function App() {
 }
 
 export default App;
+
+
+
+  
+        
