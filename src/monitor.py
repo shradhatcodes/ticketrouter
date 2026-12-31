@@ -82,7 +82,7 @@ def run_monitoring():
     current = build_monitoring_features(production_raw)
 
     if current.empty:
-    output = {
+      output = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "status": "INSUFFICIENT DATA",
         "reference_records": len(reference),
